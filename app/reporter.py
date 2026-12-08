@@ -224,7 +224,8 @@ def _mes_atual_persistido(unidade_id: str, mes_ref: str) -> bool:
     return row is not None
 
 
-def _historico_anual(unidade_id: str, mes_ref: str, resultado) -> Historico:
+def _historico_anual(unidade_id: str, mes_ref: str, resultado,
+                     sem_resultado: bool = False) -> Historico:
     """Visão gerencial sintética — não a memória completa da prestação de
     contas. Colunas são sempre as mesmas três (Faturamento, Resultado,
     Repasse); quando a base histórica da unidade não tiver Resultado ou
@@ -270,9 +271,16 @@ def _historico_anual(unidade_id: str, mes_ref: str, resultado) -> Historico:
     if not por_ano:
         return Historico(colunas=[], linhas=[])
 
+    if sem_resultado:
+        # Modelos sem "Resultado da Operação" (ALUGUEL_FIXO_FAIXA_FATURAMENTO):
+        # só Faturamento e Aluguel Devido — nunca uma coluna Resultado.
+        colunas_hist = [("faturamento", "Faturamento"), ("aluguel_calculado", ROTULO_ALUGUEL_DEVIDO)]
+    else:
+        colunas_hist = _HISTORICO_ANUAL_COLUNAS
+
     linhas = []
     for ano, e in sorted(por_ano.items()):
-        valores = {label: e.get(campo) for campo, label in _HISTORICO_ANUAL_COLUNAS}
+        valores = {label: e.get(campo) for campo, label in colunas_hist}
         if unidade_id == "patio_manutencao":
             # PATIO_MANUTENCAO não tem conceito de repasse — aluguel_calculado
             # é só um valor técnico (= resultado) nessa calculadora (ver
@@ -288,10 +296,13 @@ def _historico_anual(unidade_id: str, mes_ref: str, resultado) -> Historico:
         ))
 
     return Historico(
-        colunas=[label for _, label in _HISTORICO_ANUAL_COLUNAS],
+        colunas=[label for _, label in colunas_hist],
         linhas=linhas,
     )
 
+
+ROTULO_ALUGUEL_DEVIDO = "Aluguel Devido"  # ALUGUEL_FIXO_FAIXA_FATURAMENTO: comparativo/histórico
+ROTULO_CARD_ALUGUEL = "Valor do Aluguel"  # ALUGUEL_FIXO_FAIXA_FATURAMENTO: card superior
 
 _HISTORICO_ANUAL_COLUNAS_SPLIT = [
     "Faturamento", "Resultado", split_repasse.ROTULO_REPASSE, split_repasse.ROTULO_SALDO,
@@ -538,6 +549,37 @@ def _prestacao_faixas(r: ResultadoUnidade, cfg: dict) -> Prestacao:
             linhas.append(LinhaPrestacao(label, val, "normal"))
 
     linhas.append(LinhaPrestacao("Total Aluguel", r.aluguel_calculado, "total"))
+    return Prestacao(linhas=linhas)
+
+
+def _fmt_moeda_br(v: float) -> str:
+    return f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _prestacao_aluguel_faixa(r: ResultadoUnidade, cfg: dict) -> Prestacao:
+    """Prestação de ALUGUEL_FIXO_FAIXA_FATURAMENTO — 4 linhas fixas, as mesmas
+    todo mês: Receita Bruta / Aluguel Mínimo (até R$ limite) / Aluguel Faixa 2
+    (acima de R$ limite) / Total Aluguel. As faixas são SUBSTITUTIVAS: só a
+    aplicada mostra valor; a outra mostra "—". O limite dos rótulos e os
+    valores vêm SÓ do que a calculadora congelou em `extras` (nunca `cfg`):
+    regenerar o PDF de uma competência antiga nunca depende dos parâmetros
+    vigentes hoje. Nenhuma fórmula recalculada aqui; a memória de cálculo
+    completa segue armazenada em `extras` do lançamento."""
+    extras = r.extras or {}
+    superior = extras.get("faixa_aplicada") == "superior"
+    limite = _fmt_moeda_br(extras.get("limite_faturamento", 0.0))
+    minimo = extras.get("aluguel_minimo", 0.0)
+    faixa2 = extras.get("aluguel_faixa_superior", 0.0)
+    linhas = [
+        LinhaPrestacao("Receita Bruta", r.faturamento, "subtotal"),
+        LinhaPrestacao(f"Aluguel Mínimo (até R$ {limite})",
+                       None if superior else minimo, "normal",
+                       valor_texto="—" if superior else None),
+        LinhaPrestacao(f"Aluguel Faixa 2 (acima de R$ {limite})",
+                       faixa2 if superior else None, "normal",
+                       valor_texto=None if superior else "—"),
+        LinhaPrestacao("Total Aluguel", r.aluguel_calculado, "total"),
+    ]
     return Prestacao(linhas=linhas)
 
 
@@ -877,11 +919,16 @@ def build_report_data(resultado, mes_ref: str,
     eh_split = tipo_cal == "RESULTADO_SPLIT"
     resolver_split = split_repasse.PercentualContratante(resultado.unidade_id) if eh_split else None
 
+    # ALUGUEL_FIXO_FAIXA_FATURAMENTO: sem "Resultado da Operação" — card
+    # e colunas de Resultado ficam ocultos (ReportData.exibir_resultado).
+    eh_aluguel_faixa = tipo_cal == "ALUGUEL_FIXO_FAIXA_FATURAMENTO"
+
     cards = Cards(
         faturamento=resultado.faturamento,
         resultado=resultado.resultado,
         repasse=repasse,
         **({"repasse_label": split_repasse.ROTULO_SALDO} if eh_split else {}),
+        **({"repasse_label": ROTULO_CARD_ALUGUEL} if eh_aluguel_faixa else {}),
     )
 
     if eh_split:
@@ -914,13 +961,16 @@ def build_report_data(resultado, mes_ref: str,
         prestacao = _prestacao_manutencao(resultado, cfg)
     elif tipo_cal == "COM_ALIQUOTA_CUMUL_DU":
         prestacao = _prestacao_cumul_du(resultado, cfg)
+    elif eh_aluguel_faixa:
+        prestacao = _prestacao_aluguel_faixa(resultado, cfg)
     else:
         prestacao = _prestacao_padrao(resultado, cfg)
 
     if eh_split:
         historico = _historico_anual_split(historico_split, resolver_split)
     else:
-        historico = _historico_anual(resultado.unidade_id, mes_ref, resultado)
+        historico = _historico_anual(resultado.unidade_id, mes_ref, resultado,
+                                     sem_resultado=eh_aluguel_faixa)
 
     # Eventos — carregado da planilha por unidade (uid-específico)
     bloco_eventos = None
@@ -951,6 +1001,8 @@ def build_report_data(resultado, mes_ref: str,
         comparativo_meses_disponiveis=n_meses,
         **({"comparativo_repasse_label": split_repasse.ROTULO_REPASSE,
             "comparativo_com_saldo": True} if eh_split else {}),
+        **({"comparativo_repasse_label": ROTULO_ALUGUEL_DEVIDO,
+            "exibir_resultado": False} if eh_aluguel_faixa else {}),
     )
 
 

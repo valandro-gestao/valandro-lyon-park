@@ -1895,6 +1895,16 @@ def _inputs_parametros(uid: str, u: dict, mes_ref: str,
     return fat, pe_override, custos_extras
 
 
+def _faturamento_nao_informado(u: dict, fat: float) -> bool:
+    """Regra de "faturamento não informado" do Fechamento: 0,00 conta como não
+    informado para todos os modelos — EXCETO ALUGUEL_FIXO_FAIXA_FATURAMENTO,
+    em que faturamento zero é um mês válido (o aluguel mínimo é devido mesmo
+    assim). Para os demais modelos o comportamento é exatamente o de sempre."""
+    if u.get("tipo_calculo") == "ALUGUEL_FIXO_FAIXA_FATURAMENTO":
+        return fat < 0
+    return fat <= 0
+
+
 def _acao_calcular(mes_ref: str, uid: str, u: dict,
                     fat: float, pe_override: float | None, custos_extras: dict):
     """Ação de rotina, posicionada logo após o último parâmetro — reduz a
@@ -1913,7 +1923,7 @@ def _acao_calcular(mes_ref: str, uid: str, u: dict,
     with c1:
         if st.button("Calcular", key=f"act_calc_{uid}", use_container_width=True,
                      type="primary"):
-            if fat <= 0:
+            if _faturamento_nao_informado(u, fat):
                 st.error("Informe o faturamento.")
             else:
                 try:
@@ -2078,7 +2088,7 @@ def _barra_decisao_final(mes_ref: str, uid: str, u: dict, r, resultados: dict, u
                 if st.button("Aprovar", key=f"act_apr_{uid}",
                              type="primary" if r is not None else "secondary",
                              use_container_width=True):
-                    if fat <= 0:
+                    if _faturamento_nao_informado(u, fat):
                         st.error("Informe o faturamento antes de aprovar.")
                     else:
                         try:
@@ -2246,8 +2256,14 @@ def _secao_historico_unificada(uid: str, unit_run: dict):
                 linhas.append(("(-) Outras Despesas",
                                 lambda l: _fmt(_valor_outras_despesas(l.get("extras")))))
 
-            # Resultado e aluguel
-            linhas.append(("Resultado",               lambda l: _v(l, "resultado")))
+            # Resultado e aluguel. ALUGUEL_FIXO_FAIXA_FATURAMENTO não tem
+            # "Resultado da Operação": a linha some quando TODOS os
+            # lançamentos exibidos são desse modelo (orientado a dado).
+            sem_resultado = bool(lancamentos) and all(
+                "faixa_aplicada" in (l.get("extras") or {}) for l in lancamentos
+            )
+            if not sem_resultado:
+                linhas.append(("Resultado",               lambda l: _v(l, "resultado")))
 
             # Investimentos — dedução DEPOIS do Resultado, antes do repasse,
             # só quando não há saldo_a_pagar (regime pós-repasse antigo, já
@@ -2709,12 +2725,32 @@ def _dre_rows_cumul_du(r: ResultadoUnidade) -> list[tuple[str, str]]:
     return rows
 
 
+def _dre_rows_aluguel_faixa(r: ResultadoUnidade) -> list[tuple[str, str]]:
+    """Memória de cálculo de ALUGUEL_FIXO_FAIXA_FATURAMENTO: mesmas linhas do
+    PDF (app.reporter._prestacao_aluguel_faixa), lidas só de `extras`."""
+    extras = r.extras or {}
+    superior = extras.get("faixa_aplicada") == "superior"
+    return [
+        ("Faturamento Bruto Total (base de comparação)", _fmt(r.faturamento)),
+        ("Limite de Faturamento Bruto da Faixa", _fmt(extras.get("limite_faturamento"))),
+        ("Aluguel Mínimo", _fmt(extras.get("aluguel_minimo"))),
+        ("Aluguel da Faixa Superior (substitui o mínimo)", _fmt(extras.get("aluguel_faixa_superior"))),
+        ("Faixa aplicada", "Faturamento SUPERIOR ao limite → Aluguel da Faixa Superior" if superior
+         else "Faturamento ATÉ o limite → Aluguel Mínimo"),
+        ("Aluguel Devido", _fmt(r.aluguel_calculado)),
+    ]
+
+
 def _dre_rows_unit(r: ResultadoUnidade) -> list[tuple[str, str]]:
     """Constrói as linhas (rótulo, valor formatado) da memória de cálculo de
     _mostrar_resultado_unit — extraído para função pura, testável sem
     Streamlit. Usa só o que o calculator já retornou em `r`/`r.extras`;
     nunca recalcula a fórmula financeira."""
     extras = r.extras or {}
+    if "faixa_aplicada" in extras:
+        # Orientado a dado (só app.calculators.aluguel_fixo_faixa popula essa
+        # chave) — nenhum outro tipo_calculo é afetado por este desvio.
+        return _dre_rows_aluguel_faixa(r)
     if "ressarcimento_liquido_du" in extras:
         # Sinal orientado a dado (só app.calculators.cumul_du popula essa
         # chave) — nenhum outro tipo_calculo é afetado por este desvio.
@@ -2805,6 +2841,12 @@ def _mostrar_resultado_unit(r: ResultadoUnidade):
         # Informativo — cobrança de mensalistas (COM_ALIQUOTA_CUMUL_DU,
         # Nilo Square). Fora da cadeia de repasse, nunca some ao Resultado.
         extras_metrics["Direito de Uso por Vaga"] = _fmt(extras["du_por_vaga"])
+
+    if "faixa_aplicada" in extras and not r.faturamento:
+        st.warning(
+            "Faturamento zero informado. O aluguel mínimo contratual é devido mesmo assim "
+            "— confirme que o faturamento do mês está correto antes de aprovar."
+        )
 
     if extras.get("quitacao_prejuizo_excedente"):
         st.warning(

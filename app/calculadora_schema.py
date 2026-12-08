@@ -715,7 +715,68 @@ SCHEMAS_POR_TIPO: dict[str, dict] = {
         ],
         "validacoes": [],
     },
+
+    # ─── ALUGUEL_FIXO_FAIXA_FATURAMENTO (contrato de aluguel fixo por faixa) ─
+    # Três parâmetros escalares, todos obrigatórios, com vigência por
+    # competência. Sem alíquota, ponto de equilíbrio nem custos — ver
+    # app.calculators.aluguel_fixo_faixa. A validação cruzada deste modelo
+    # (não negativos; superior >= mínimo) NÃO usa `validacoes` (que só
+    # entende algum_de/soma_campos/soma_itens): vive em
+    # `validar_aluguel_fixo_faixa`, isolada abaixo, para não criar um tipo
+    # genérico de regra só para este modelo.
+    "ALUGUEL_FIXO_FAIXA_FATURAMENTO": {
+        "campos": [
+            {
+                "chave": "aluguel_minimo", "label": "Aluguel Mínimo",
+                "tipo_dado": "moeda", "natureza": "escalar",
+                "obrigatorio": True, "default_tecnico": None,
+                "descricao": "Aluguel mensal devido sempre que o faturamento bruto não supera o limite — inclusive com faturamento zero ou resultado negativo.",
+                "editor": "number_moeda", "aceita_vigencia": True,
+            },
+            {
+                "chave": "limite_faturamento", "label": "Limite de Faturamento Bruto",
+                "tipo_dado": "moeda", "natureza": "escalar",
+                "obrigatorio": True, "default_tecnico": None,
+                "descricao": "Faturamento bruto mensal acima do qual passa a valer o aluguel da faixa superior. Faturamento exatamente igual ao limite ainda paga o aluguel mínimo.",
+                "editor": "number_moeda", "aceita_vigencia": True,
+            },
+            {
+                "chave": "aluguel_faixa_superior", "label": "Aluguel da Faixa Superior",
+                "tipo_dado": "moeda", "natureza": "escalar",
+                "obrigatorio": True, "default_tecnico": None,
+                "descricao": "Aluguel mensal devido quando o faturamento bruto supera o limite. Substitui o aluguel mínimo (não é somado a ele) e deve ser maior ou igual a ele.",
+                "editor": "number_moeda", "aceita_vigencia": True,
+            },
+        ],
+        "validacoes": [],
+    },
 }
+
+TIPO_ALUGUEL_FIXO_FAIXA = "ALUGUEL_FIXO_FAIXA_FATURAMENTO"
+
+
+def validar_aluguel_fixo_faixa(params: dict) -> list[str]:
+    """Validação cruzada isolada de ALUGUEL_FIXO_FAIXA_FATURAMENTO — só os
+    valores PRESENTES (ausência já é reportada pelo laço genérico de
+    `validar_parametros`, como "Informe ..."): numéricos, não negativos e
+    aluguel da faixa superior >= aluguel mínimo. Pura."""
+    erros: list[str] = []
+    numericos: dict[str, float] = {}
+    for campo in SCHEMAS_POR_TIPO[TIPO_ALUGUEL_FIXO_FAIXA]["campos"]:
+        valor = resolver_valor(params, campo["chave"])
+        if valor is None:
+            continue
+        if isinstance(valor, bool) or not isinstance(valor, (int, float)):
+            erros.append(f'"{campo["label"]}" deve ser um valor numérico.')
+        elif valor < 0:
+            erros.append(f'"{campo["label"]}" não pode ser negativo.')
+        else:
+            numericos[campo["chave"]] = valor
+    minimo = numericos.get("aluguel_minimo")
+    superior = numericos.get("aluguel_faixa_superior")
+    if minimo is not None and superior is not None and round(superior, 2) < round(minimo, 2):
+        erros.append('"Aluguel da Faixa Superior" deve ser maior ou igual ao "Aluguel Mínimo".')
+    return erros
 
 
 # Rubricas MENSAIS por tipo de cálculo (set/2026, 4ª rodada): o valor pertence
@@ -942,5 +1003,8 @@ def validar_parametros(tipo_calculo: str, params: dict) -> list[str]:
 
     for regra in validacoes_do_tipo(tipo_calculo):
         erros.extend(validar_regra_cruzada(regra, params))
+
+    if tipo_calculo == TIPO_ALUGUEL_FIXO_FAIXA:
+        erros.extend(validar_aluguel_fixo_faixa(params))
 
     return erros

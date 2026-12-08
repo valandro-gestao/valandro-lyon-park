@@ -468,6 +468,39 @@ saldo_acumulado = saldo_anterior + resultado   ← persiste no DB
 
 ---
 
+### 3.10 ALUGUEL_FIXO_FAIXA_FATURAMENTO
+
+**Arquivo:** `app/calculators/aluguel_fixo_faixa.py`  
+**UI:** "Aluguel fixo por faixa de faturamento"  
+**Unidades:** nenhuma cadastrada no código, no seed ou no banco — o modelo é reutilizável; cada unidade que o usar é criada pela operadora em Administração.
+
+**Finalidade:** aluguel fixo mensal em duas faixas. O aluguel mínimo é sempre devido; quando o faturamento bruto total do mês supera **estritamente** o limite contratual, o aluguel da faixa superior o **substitui** (não é cumulativo).
+
+**Parâmetros** (todos obrigatórios, `moeda`, com vigência por competência):
+| Parâmetro | Rótulo na UI | Descrição |
+|---|---|---|
+| `aluguel_minimo` | Aluguel Mínimo | Devido quando faturamento ≤ limite (inclusive zero ou prejuízo) |
+| `limite_faturamento` | Limite de Faturamento Bruto | Limite mensal da comparação |
+| `aluguel_faixa_superior` | Aluguel da Faixa Superior | Devido quando faturamento > limite |
+
+**Fluxo:**
+```
+faturamento <= limite  →  aluguel = aluguel_minimo
+faturamento >  limite  →  aluguel = aluguel_faixa_superior
+```
+
+**Premissas (aprovadas):**
+- Base de comparação = campo **"Faturamento" padrão** da plataforma, **menos cancelamentos** quando o faturamento vem da integração Aucon; sem dedução de impostos, taxas ou despesas.
+- Comparação em **centavos inteiros** (`Decimal`, `ROUND_HALF_UP`): R$ 50.000,00 → mínimo; R$ 50.000,01 → faixa superior.
+- Sem "Resultado da Operação": `ResultadoUnidade.resultado` fica 0,0 só por exigência do contrato interno, e `extras["faixa_aplicada"]` (`"minimo"`/`"superior"`) faz toda a apresentação ocultar o Resultado (PDF via `ReportData.exibir_resultado=False`, cards, comparativo, histórico anual, DRE e "Competências anteriores" da tela de Fechamento). Os demais modelos mantêm `exibir_resultado=True` (padrão) e ficam idênticos (PDFs de referência inalterados).
+- **Apresentação no PDF** (referência visual: Monza, porém com faixas *substitutivas*): dois cards (Faturamento e "Valor do Aluguel") e prestação fixa de 4 linhas — Receita Bruta / Aluguel Mínimo (até R$ limite) / Aluguel Faixa 2 (acima de R$ limite) / Total Aluguel —, com "—" na faixa não aplicada. O limite dos rótulos vem do congelado em `extras` (não da vigência atual). Comparativo e histórico seguem com a coluna "Aluguel Devido". A memória de cálculo completa permanece em `extras` do lançamento; só a apresentação foi simplificada. Suporte: `LinhaPrestacao.valor_texto` (opcional, inerte nas demais unidades).
+- Faturamento **zero é válido** neste modelo (devido o aluguel mínimo), com aviso na tela; para os demais modelos a regra de "faturamento deve ser > 0" é preservada.
+- Os três parâmetros efetivamente usados ficam congelados em `extras`; alterar a vigência no futuro não altera lançamentos já aprovados nem PDFs regenerados.
+- Validação cruzada isolada (`validar_aluguel_fixo_faixa` em `app/calculadora_schema.py`): nenhum valor negativo, todos obrigatórios e `aluguel_faixa_superior ≥ aluguel_minimo`. A Administração mostra o erro e bloqueia "Salvar parâmetros" só para este tipo; a calculadora também recusa configuração inválida. Não foi criado mecanismo genérico de validação cruzada no schema.
+- Nenhuma migration: `unidades.tipo_calculo` é `TEXT` sem `CHECK`.
+
+---
+
 ## 4. Estrutura dos Parâmetros
 
 ### O que permanece no YAML

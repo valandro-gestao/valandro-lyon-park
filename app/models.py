@@ -53,6 +53,10 @@ _PARAM_META: dict[str, tuple[str, str]] = {
     "tem_quitacao_prejuizo":                     ("booleano",   "Quitação de Prejuízo Acumulado"),
     "tem_receita_selos":                         ("booleano",   "Receita de Selos"),
     "tem_base_taxa_cobranca":                    ("booleano",   "Taxa de Cobrança"),
+    # Aluguel fixo por faixa de faturamento (ALUGUEL_FIXO_FAIXA_FATURAMENTO)
+    "aluguel_minimo":                            ("moeda",      "Aluguel Mínimo"),
+    "limite_faturamento":                        ("moeda",      "Limite de Faturamento Bruto"),
+    "aluguel_faixa_superior":                    ("moeda",      "Aluguel da Faixa Superior"),
 }
 
 

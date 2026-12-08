@@ -52,6 +52,9 @@ class LinhaPrestacao:
     # ao seu total detalhado em outro bloco (ex.: Nilo Square). None para
     # toda linha de toda outra unidade/calculadora — inerte por padrão.
     ref: str | None = None
+    # Texto exibido no lugar do valor quando `valor` é None (ex.: "—" numa
+    # faixa não aplicável). None para toda outra linha — inerte por padrão.
+    valor_texto: str | None = None
 
 
 @dataclass
@@ -141,3 +144,7 @@ class ReportData:
     # Pagar". Padrão = o layout de sempre (só RESULTADO_SPLIT altera).
     comparativo_repasse_label: str = "Repasse"
     comparativo_com_saldo: bool = False
+    # False para modelos sem o conceito de "Resultado da Operação" (hoje só
+    # ALUGUEL_FIXO_FAIXA_FATURAMENTO): oculta o card e as colunas Resultado
+    # do comparativo. Padrão True = o layout de sempre, inalterado.
+    exibir_resultado: bool = True

@@ -37,10 +37,12 @@
     <div class="card-value">R$ {{ cards.faturamento | fmt_br }}</div>
   </div>
 
+  {% if exibir_resultado is not defined or exibir_resultado %}
   <div class="card">
     <div class="card-label">Resultado da Operação</div>
     <div class="card-value">R$ {{ cards.resultado | fmt_br }}</div>
   </div>
+  {% endif %}
 
   <div class="card destaque">
     <div class="card-label">{{ cards.repasse_label }}</div>
@@ -66,7 +68,7 @@
         <td class="dre-label">{{ linha.descricao }}{% if linha.ref %} <span class="vd-ref">[{{ linha.ref }}]</span>{% endif %}</td>
         <td class="dre-value">
           {% if linha.valor is none %}
-            {# linha de alíquota ou info — sem valor monetário #}
+            {# linha de alíquota ou info — sem valor monetário #}{% if linha.valor_texto %}{{ linha.valor_texto }}{% endif %}
           {% elif linha.tipo == 'total' %}
             R$ {{ linha.valor | fmt_br }}
           {% elif linha.valor < 0 %}
@@ -94,8 +96,10 @@
         <th>Mês</th>
         <th>Faturamento</th>
         <th>Var. YoY</th>
+        {% if exibir_resultado is not defined or exibir_resultado %}
         <th>Resultado</th>
         <th>Var. YoY</th>
+        {% endif %}
         <th>{{ comparativo_repasse_label }}</th>
         {% if comparativo_com_saldo %}<th>Saldo a Pagar</th>{% endif %}
       </tr>
@@ -114,6 +118,7 @@
             <span class="var-neg">▼ {{ m.variacao_faturamento | abs | fmt_pct }}</span>
           {% endif %}
         </td>
+        {% if exibir_resultado is not defined or exibir_resultado %}
         <td>{{ m.resultado | fmt_br }}</td>
         <td>
           {% if m.variacao_resultado is none %}
@@ -124,6 +129,7 @@
             <span class="var-neg">▼ {{ m.variacao_resultado | abs | fmt_pct }}</span>
           {% endif %}
         </td>
+        {% endif %}
         <td>{{ m.repasse | fmt_br }}</td>
         {% if comparativo_com_saldo %}<td>{{ m.saldo_a_pagar | fmt_br }}</td>{% endif %}
       </tr>

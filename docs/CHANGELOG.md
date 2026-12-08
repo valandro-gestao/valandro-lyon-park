@@ -22,6 +22,26 @@ Para a filosofia de produto e a estratégia de evolução, consulte [`docs/ROADM
 
 ---
 
+## [Não lançado] — Novo modelo contratual: Aluguel fixo por faixa de faturamento
+
+> Implementado e testado; **aguardando homologação** antes de publicar. Sem migration. Nenhuma unidade foi cadastrada.
+
+### Added
+
+- Calculadora `ALUGUEL_FIXO_FAIXA_FATURAMENTO` ("Aluguel fixo por faixa de faturamento"): aluguel mínimo sempre devido; acima do limite de faturamento bruto (estritamente maior, em centavos) o aluguel da faixa superior o substitui. Parâmetros `aluguel_minimo`, `limite_faturamento`, `aluguel_faixa_superior`, com vigência por competência e sem valores de contrato no código. Ver [ARQUITETURA.md §3.10](ARQUITETURA.md).
+- Modelo disponível no cadastro de unidades da Administração, com validação cruzada isolada dos parâmetros.
+- Relatório (PDF), cards, comparativo, histórico anual, DRE e "Competências anteriores" sem "Resultado" para este modelo (`ReportData.exibir_resultado`, padrão `True`).
+- Faturamento zero aceito no Fechamento somente para este modelo.
+- Relatório (PDF) no padrão visual Monza adaptado: cards Faturamento / Valor do Aluguel e prestação de 4 linhas (Receita Bruta, Aluguel Mínimo até R$ limite, Aluguel Faixa 2 acima de R$ limite, Total Aluguel), traço na faixa não aplicada; faixas substitutivas, não cumulativas. Ajuste só de apresentação — regra de cálculo e memória armazenada inalteradas.
+- `tests/testes_aluguel_fixo_faixa_faturamento.py` (101 verificações).
+
+### Notes
+
+- Demais calculadoras, parâmetros e PDFs de referência inalterados.
+- Pendência preexistente, fora do escopo e não corrigida: ver [BACKLOG.md](BACKLOG.md).
+
+---
+
 ## [v1.0.0] — 2026-08-12
 
 Primeira versão em produção. Cobre o ciclo completo de fechamento mensal das 23 unidades de estacionamento gerenciadas pela Lyon Park.

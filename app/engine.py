@@ -14,6 +14,7 @@ from app.calculators.resultado_split import calcular_resultado_split
 from app.calculators.repasse_duplo import calcular_com_aliquota_repasse_duplo
 from app.calculators.patio import calcular_patio
 from app.calculators.patio_manutencao import calcular_patio_manutencao
+from app.calculators.aluguel_fixo_faixa import calcular_aluguel_fixo_faixa
 
 _units_cache = None
 _yaml_blocos_cache = None
@@ -236,6 +237,10 @@ def calcular(unidade_id: str, mes: str, faturamento: float,
         res = calcular_com_aliquota_repasse_duplo(cfg, mes, faturamento,
                                                    pe_override=pe_override,
                                                    custos_extras=custos_extras)
+    elif tipo == "ALUGUEL_FIXO_FAIXA_FATURAMENTO":
+        # Calculator isolado (app.calculators.aluguel_fixo_faixa): aluguel
+        # fixo por faixa de faturamento — sem PE, custos nem saldo acumulado.
+        res = calcular_aluguel_fixo_faixa(cfg, mes, faturamento)
     elif tipo == "PATIO_OPERACAO":
         return calcular_patio(cfg, mes, faturamento, **(extras_patio or {}))
     elif tipo == "PATIO_MANUTENCAO":

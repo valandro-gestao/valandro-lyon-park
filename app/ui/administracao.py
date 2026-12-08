@@ -59,6 +59,7 @@ from app.calculadora_schema import (
     campos_do_tipo, campo_por_chave, validacoes_do_tipo,
     resolver_valor, campo_obrigatorio_efetivo,
     validar_estrutura_lista, validar_regra_cruzada,
+    TIPO_ALUGUEL_FIXO_FAIXA, validar_aluguel_fixo_faixa,
 )
 from app.models import (
     listar_unidades_admin, get_unidade, criar_unidade, atualizar_unidade,
@@ -1143,6 +1144,16 @@ def _aba_parametros(uid: str, u: dict):
         valores_editados[chave] = novo_valor
         params_correntes[chave] = novo_valor
 
+    # Validação cruzada ISOLADA do modelo "Aluguel fixo por faixa de faturamento"
+    # (não negativos; faixa superior >= mínimo): feedback imediato sobre os
+    # valores digitados e bloqueio de "Salvar" enquanto inválidos. Não é um
+    # mecanismo genérico — nenhum outro modelo passa por aqui.
+    erros_modelo: list[str] = []
+    if tipo_calculo == TIPO_ALUGUEL_FIXO_FAIXA:
+        erros_modelo = validar_aluguel_fixo_faixa(params_correntes)
+        for e in erros_modelo:
+            st.error(e)
+
     st.divider()
 
     st.markdown("**Salvar alteração**")
@@ -1179,6 +1190,9 @@ def _aba_parametros(uid: str, u: dict):
             "Corrija os erros indicados acima nas listas (faixas/splits/repasses) "
             "antes de salvar."
         )
+        pode_salvar = False
+    if erros_modelo:
+        st.error("Corrija os valores indicados acima antes de salvar.")
         pode_salvar = False
 
     # Fluxo em duas etapas (Revisar -> Confirmar) só para tipos de cálculo

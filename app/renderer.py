@@ -64,6 +64,7 @@ def render_html(report: ReportData) -> str:
         comparativo_meses_disponiveis=report.comparativo_meses_disponiveis,
         comparativo_repasse_label=report.comparativo_repasse_label,
         comparativo_com_saldo=report.comparativo_com_saldo,
+        exibir_resultado=report.exibir_resultado,
         prestacao=report.prestacao,
         historico=report.historico,
         blocos_receitas=report.blocos_receitas,

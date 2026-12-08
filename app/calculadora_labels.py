@@ -25,6 +25,7 @@ TIPO_CALCULO_LABELS: dict[str, str] = {
     "COM_ALIQUOTA_REPASSE_DUPLO": "Percentual com Repasse a Dois Beneficiários",
     "PATIO_MANUTENCAO":           "Manutenção com Retenção de ISS",
     "PATIO_OPERACAO":             "Operação de Pátio",
+    "ALUGUEL_FIXO_FAIXA_FATURAMENTO": "Aluguel fixo por faixa de faturamento",
 }
 
 # Descrição curta, em linguagem operacional (sem fórmula, sem jargão de
@@ -73,6 +74,12 @@ TIPO_CALCULO_DESCRICOES: dict[str, str] = {
         "Modelo de co-gestão específico do Pátio, com estrutura própria — "
         "não disponível para novas unidades."
     ),
+    "ALUGUEL_FIXO_FAIXA_FATURAMENTO": (
+        "Aluguel fixo mensal em duas faixas: o aluguel mínimo é sempre devido; "
+        "quando o faturamento bruto do mês supera o limite contratual, o aluguel "
+        "da faixa superior o substitui (não é somado). Não usa imposto, ponto de "
+        "equilíbrio nem custos."
+    ),
 }
 
 # tipo_relatorio (código técnico) -> label amigável.
@@ -98,6 +105,7 @@ TIPOS_CALCULO_PARA_CADASTRO: list[str] = [
     "RESULTADO_SPLIT",
     "COM_ALIQUOTA_REPASSE_DUPLO",
     "PATIO_MANUTENCAO",
+    "ALUGUEL_FIXO_FAIXA_FATURAMENTO",
 ]
 
 # Tipos de relatório oferecidos no cadastro de uma unidade nova.
